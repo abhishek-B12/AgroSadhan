@@ -1,0 +1,410 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  FARMER
+  VENDOR
+  OFFICER
+  ADMIN
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING_VERIFICATION
+  VERIFIED
+  REJECTED
+}
+
+enum VerificationTokenType {
+  PHONE_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum StandardUnit {
+  KG
+  QUINTAL
+  LITER
+  BAG
+  PIECE
+}
+
+enum SchemeStatus {
+  ACTIVE
+  CLOSED
+  DRAFT
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DocumentType {
+  CITIZENSHIP
+  LAND_CERTIFICATE
+  BUSINESS_REGISTRATION
+}
+
+enum NotificationChannel {
+  SMS
+  EMAIL
+  IN_APP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+// -----------------------------------------------------------------------------
+// Administrative Hierarchy: Province -> District -> Municipality -> Ward
+// -----------------------------------------------------------------------------
+
+model Province {
+  id        Int        @id @default(autoincrement())
+  name      String     @unique
+  code      String     @unique
+  districts District[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  @@map("provinces")
+}
+
+model District {
+  id             Int            @id @default(autoincrement())
+  name           String
+  code           String?        @unique
+  provinceId     Int
+  province       Province       @relation(fields: [provinceId], references: [id], onDelete: Cascade)
+  municipalities Municipality[]
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([name, provinceId])
+  @@index([provinceId])
+  @@map("districts")
+}
+
+model Municipality {
+  id             Int             @id @default(autoincrement())
+  name           String
+  code           String          @unique
+  districtId     Int
+  district       District        @relation(fields: [districtId], references: [id], onDelete: Cascade)
+  wards          Ward[]
+  subsidySchemes SubsidyScheme[]
+  officerInvites OfficerInvite[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([name, districtId])
+  @@index([districtId])
+  @@map("municipalities")
+}
+
+model Ward {
+  id             Int             @id @default(autoincrement())
+  wardNumber     Int
+  municipalityId Int
+  municipality   Municipality    @relation(fields: [municipalityId], references: [id], onDelete: Cascade)
+  users          User[]
+  subsidySchemes SubsidyScheme[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([wardNumber, municipalityId])
+  @@index([municipalityId])
+  @@map("wards")
+}
+
+// -----------------------------------------------------------------------------
+// Users, Verification & Vendor Profiles
+// -----------------------------------------------------------------------------
+
+model User {
+  id                 Int                @id @default(autoincrement())
+  name               String
+  email              String             @unique
+  phone              String             @unique
+  password           String
+  role               Role               @default(FARMER)
+  verificationStatus VerificationStatus @default(UNVERIFIED)
+  isVerified         Boolean            @default(false)
+  verificationNotes  String?            @db.Text
+  verifiedAt         DateTime?
+  passwordChangedAt  DateTime?
+  citizenshipNumber  String?
+  officerPost        String?
+  wardId             Int?
+  ward               Ward?              @relation(fields: [wardId], references: [id], onDelete: SetNull)
+
+  vendorProfile         VendorProfile?
+  verificationTokens    VerificationToken[]
+  documents             UserDocument[]
+  subsidyApplications   SubsidyApplication[] @relation("FarmerApplications")
+  createdSchemes        SubsidyScheme[]      @relation("OfficerSchemes")
+  verifiedApplications  SubsidyApplication[] @relation("VerifiedApplications")
+  collectedApplications SubsidyApplication[] @relation("CollectedApplications")
+  createdOfficerInvites OfficerInvite[]      @relation("CreatedOfficerInvites")
+  flaggedProducts       Product[]            @relation("FlaggedProducts")
+  notifications         Notification[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([wardId])
+  @@index([role])
+  @@map("users")
+}
+
+model VerificationToken {
+  id        Int                   @id @default(autoincrement())
+  token     String
+  type      VerificationTokenType
+  expiresAt DateTime
+  isUsed    Boolean               @default(false)
+  attempts  Int                   @default(0)
+  userId    Int
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime              @default(now())
+
+  @@index([token, type])
+  @@index([userId])
+  @@map("verification_tokens")
+}
+
+model RateLimitHit {
+  id        Int      @id @default(autoincrement())
+  bucket    String   @db.VarChar(80)
+  identity  String   @db.Char(64)
+  createdAt DateTime @default(now())
+
+  @@index([bucket, identity, createdAt])
+  @@map("rate_limit_hits")
+}
+
+model OfficerInvite {
+  id             Int          @id @default(autoincrement())
+  email          String       @db.VarChar(100)
+  municipalityId Int
+  municipality   Municipality @relation(fields: [municipalityId], references: [id], onDelete: Cascade)
+  officerPost    String       @db.VarChar(100)
+  codeHash       String       @unique @db.Char(64)
+  expiresAt      DateTime
+  usedAt         DateTime?
+  usedById       Int?
+  createdById    Int
+  createdBy      User         @relation("CreatedOfficerInvites", fields: [createdById], references: [id], onDelete: Cascade)
+  createdAt      DateTime     @default(now())
+
+  @@index([email])
+  @@index([municipalityId])
+  @@map("officer_invites")
+}
+
+model UserDocument {
+  id           Int          @id @default(autoincrement())
+  userId       Int
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type         DocumentType
+  storedName   String       @unique
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  createdAt    DateTime     @default(now())
+
+  citizenshipApplications     SubsidyApplication[] @relation("CitizenshipDocument")
+  landCertificateApplications SubsidyApplication[] @relation("LandCertificateDocument")
+
+  @@index([userId])
+  @@map("user_documents")
+}
+
+model VendorProfile {
+  id           Int       @id @default(autoincrement())
+  userId       Int       @unique
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessName String
+  panNumber    String    @unique
+  shopAddress  String
+  description  String?   @db.Text
+  products     Product[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@map("vendor_profiles")
+}
+
+// -----------------------------------------------------------------------------
+// Standard Units & Categories
+// -----------------------------------------------------------------------------
+
+model MeasurementUnit {
+  id             Int             @id @default(autoincrement())
+  code           StandardUnit    @unique
+  name           String
+  symbol         String
+  products       Product[]
+  subsidySchemes SubsidyScheme[]
+  createdAt      DateTime        @default(now())
+
+  @@map("measurement_units")
+}
+
+model Category {
+  id             Int             @id @default(autoincrement())
+  name           String          @unique
+  slug           String          @unique
+  description    String?         @db.Text
+  icon           String?         @db.VarChar(40)
+  products       Product[]
+  subsidySchemes SubsidyScheme[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@map("categories")
+}
+
+// -----------------------------------------------------------------------------
+// Commercial Marketplace Products
+// -----------------------------------------------------------------------------
+
+model Product {
+  id              Int             @id @default(autoincrement())
+  vendorProfileId Int
+  vendorProfile   VendorProfile   @relation(fields: [vendorProfileId], references: [id], onDelete: Cascade)
+  categoryId      Int
+  category        Category        @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  unitId          Int
+  unit            MeasurementUnit @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  title           String
+  description     String          @db.Text
+  price           Decimal         @db.Decimal(10, 2)
+  discountPercent Decimal         @default(0.00) @db.Decimal(5, 2)
+  stockQuantity   Int             @default(0)
+  imageUrl        String?
+  isFlagged       Boolean         @default(false)
+  flagReason      String?         @db.Text
+  flaggedAt       DateTime?
+  flaggedById     Int?
+  flaggedBy       User?           @relation("FlaggedProducts", fields: [flaggedById], references: [id], onDelete: SetNull)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([vendorProfileId])
+  @@index([categoryId])
+  @@index([unitId])
+  @@index([flaggedById])
+  @@map("products")
+}
+
+// -----------------------------------------------------------------------------
+// Government Subsidy Schemes & Applications
+// -----------------------------------------------------------------------------
+
+model SubsidyScheme {
+  id                Int                  @id @default(autoincrement())
+  title             String
+  description       String               @db.Text
+  municipalityId    Int
+  municipality      Municipality         @relation(fields: [municipalityId], references: [id], onDelete: Cascade)
+  wardId            Int?
+  ward              Ward?                @relation(fields: [wardId], references: [id], onDelete: SetNull)
+  categoryId        Int
+  category          Category             @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  unitId            Int
+  unit              MeasurementUnit      @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  subsidyPercentage Decimal              @db.Decimal(5, 2)
+  maxAmount         Decimal              @db.Decimal(10, 2)
+  standardPrice     Decimal?             @db.Decimal(10, 2)
+  totalQuota        Int
+  remainingQuota    Int
+  perFarmerLimit    Int                  @default(1)
+  fiscalYear        String
+  deadline          DateTime
+  status            SchemeStatus         @default(ACTIVE)
+  officerId         Int
+  officer           User                 @relation("OfficerSchemes", fields: [officerId], references: [id], onDelete: Restrict)
+  applications      SubsidyApplication[]
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  @@index([municipalityId])
+  @@index([wardId])
+  @@index([categoryId])
+  @@index([unitId])
+  @@index([officerId])
+  @@index([status])
+  @@map("subsidy_schemes")
+}
+
+model SubsidyApplication {
+  id                      Int               @id @default(autoincrement())
+  schemeId                Int
+  scheme                  SubsidyScheme     @relation(fields: [schemeId], references: [id], onDelete: Cascade)
+  farmerId                Int
+  farmer                  User              @relation("FarmerApplications", fields: [farmerId], references: [id], onDelete: Cascade)
+  requestedUnits          Int               @default(1)
+  citizenshipDocId        Int?
+  citizenshipDocument     UserDocument?     @relation("CitizenshipDocument", fields: [citizenshipDocId], references: [id], onDelete: SetNull)
+  landCertificateDocId    Int?
+  landCertificateDocument UserDocument?     @relation("LandCertificateDocument", fields: [landCertificateDocId], references: [id], onDelete: SetNull)
+  citizenshipDoc          String
+  landCertificateDoc      String
+  landArea                String
+  status                  ApplicationStatus @default(PENDING)
+  rejectionReason         String?           @db.Text
+  remarks                 String?           @db.Text
+  verifiedById            Int?
+  verifiedBy              User?             @relation("VerifiedApplications", fields: [verifiedById], references: [id], onDelete: SetNull)
+  verifiedAt              DateTime?
+  collectedById           Int?
+  collectedBy             User?             @relation("CollectedApplications", fields: [collectedById], references: [id], onDelete: SetNull)
+  collectedAt             DateTime?
+  appliedDate             DateTime          @default(now())
+  updatedAt               DateTime          @updatedAt
+
+  @@index([schemeId])
+  @@index([farmerId])
+  @@index([verifiedById])
+  @@index([collectedById])
+  @@index([citizenshipDocId])
+  @@index([landCertificateDocId])
+  @@index([status])
+  @@map("subsidy_applications")
+}
+
+// -----------------------------------------------------------------------------
+// Outbound SMS / Email & In-App Notifications
+// -----------------------------------------------------------------------------
+
+model Notification {
+  id          Int                 @id @default(autoincrement())
+  userId      Int?
+  user        User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  channel     NotificationChannel
+  templateKey String              @db.VarChar(60)
+  params      Json?
+  destination String              @db.VarChar(120)
+  status      NotificationStatus
+  attempts    Int                 @default(0)
+  lastError   String?             @db.VarChar(255)
+  readAt      DateTime?
+  sentAt      DateTime?
+  createdAt   DateTime            @default(now())
+
+  @@index([userId, createdAt])
+  @@index([status])
+  @@index([channel, destination, createdAt])
+  @@map("notifications")
+}

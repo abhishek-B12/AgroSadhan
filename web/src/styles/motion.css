@@ -1,0 +1,177 @@
+:root {
+  --motion-duration-press: 90ms;
+  --motion-duration-small: 160ms;
+  --motion-duration-medium: 240ms;
+  --motion-duration-sheet: 320ms;
+
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-press: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-spring: cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+.ag-reveal {
+  opacity: 1;
+}
+
+:root[data-motion='full'] .ag-reveal[data-reveal-state='hidden'] {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+}
+
+:root[data-motion='full'] .ag-reveal[data-reveal-state='visible'] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity var(--motion-duration-medium) var(--motion-ease-out),
+    transform var(--motion-duration-medium) var(--motion-ease-out);
+}
+
+:root[data-motion='reduced'] .ag-reveal[data-reveal-state='hidden'] {
+  opacity: 0;
+  transform: none;
+}
+
+:root[data-motion='reduced'] .ag-reveal[data-reveal-state='visible'] {
+  opacity: 1;
+  transform: none;
+  transition: opacity var(--motion-duration-small) ease-out;
+}
+
+:root[data-motion='lite'] .ag-reveal,
+:root[data-motion='lite'] .ag-reveal[data-reveal-state='hidden'],
+:root[data-motion='lite'] .ag-reveal[data-reveal-state='visible'] {
+  opacity: 1;
+  transform: none;
+  transition: none;
+  animation: none;
+}
+
+@keyframes ag-mask-reveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  :root[data-motion='full'] .ag-reveal[data-scroll-timeline='true'] {
+    animation-name: ag-mask-reveal;
+    animation-timing-function: var(--motion-ease-out);
+    animation-fill-mode: both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 28%;
+  }
+}
+
+@keyframes ag-status-ring {
+  0%,
+  100% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  65% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+}
+
+:root[data-motion='full'] .ag-status-pulse-ring {
+  animation: ag-status-ring 2s var(--motion-ease-out) infinite;
+}
+
+:root[data-motion='reduced'] .ag-status-pulse-ring,
+:root[data-motion='lite'] .ag-status-pulse-ring {
+  animation: none;
+  opacity: 0;
+  transform: none;
+}
+
+/* Reduced & Lite: strip spatial transforms while keeping opacity fades in Reduced */
+:root[data-motion='reduced'] *,
+:root[data-motion='reduced'] *::before,
+:root[data-motion='reduced'] *::after {
+  scroll-behavior: auto !important;
+}
+
+:root[data-motion='lite'] *,
+:root[data-motion='lite'] *::before,
+:root[data-motion='lite'] *::after {
+  scroll-behavior: auto !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root[data-motion='reduced'] [data-testid='toggle-thumb'],
+:root[data-motion='lite'] [data-testid='toggle-thumb'] {
+  transform: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='full']) .ag-status-pulse-ring {
+    animation: none;
+    opacity: 0;
+  }
+  :root:not([data-motion='full']) .ag-reveal,
+  :root:not([data-motion='full']) .ag-hero-line-inner,
+  :root:not([data-motion='full']) [data-testid='toggle-thumb'] {
+    animation: none;
+    transform: none !important;
+  }
+}
+
+.ag-hero-line {
+  display: block;
+  overflow: hidden;
+}
+
+.ag-hero-line-inner {
+  display: inline-block;
+}
+
+@keyframes ag-hero-line-rise {
+  from {
+    transform: translate3d(0, 28%, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+:root[data-motion='full'] .ag-hero-line-inner {
+  animation: ag-hero-line-rise var(--motion-duration-sheet) var(--motion-ease-out) both;
+}
+
+:root[data-motion='reduced'] .ag-hero-line-inner,
+:root[data-motion='lite'] .ag-hero-line-inner {
+  animation: none;
+  transform: none;
+}
+
+@keyframes ag-image-reveal {
+  from {
+    opacity: 0.72;
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+:root[data-motion='full'] .ag-image-reveal {
+  animation: ag-image-reveal var(--motion-duration-medium) var(--motion-ease-out) both;
+}
+
+:root[data-motion='reduced'] .ag-image-reveal {
+  animation: none;
+  transform: none;
+}
+
+:root[data-motion='lite'] .ag-image-reveal {
+  animation: none;
+  transform: none;
+}
